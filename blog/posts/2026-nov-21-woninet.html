@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0d1117">
+    <title>Article | Alireza Teymuri</title>
+    <link rel="stylesheet" href="../blog.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="icon" href="../../img/icons8-curly-brackets-16.png" type="image/png">
+</head>
+<body>
+    <a class="skip-link" href="#article">Skip to article</a>
+    <header class="site-header">
+        <nav class="nav" aria-label="Main navigation">
+            <a class="brand" href="../../index.html">Alireza <span>T</span>eymuri</span></a>
+            <div class="nav-links"><a href="../../index.html">Portfolio</a><a class="active" href="../index.html">Blog</a><a href="https://github.com/teymuri-alireza" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div>
+        </nav>
+    </header>
+
+    <main id="article" class="article-wrap">
+        <a class="back-link" href="../index.html">← All posts</a>
+        <header class="article-header">
+            <div class="post-topline"><time datetime="2026-11-21">NOV 21, 2026</time><span class="tag">Software Development</span><span class="reading-time">4 min read</span></div>
+            <h1>What I've Learned from Writing Woninet: A Local Network Monitoring Tool</h1>
+        </header>
+
+        <div class="article-layout">
+            <aside class="article-aside" aria-label="Article information"><span class="aside-label">IN THIS POST</span><p>I write about Woninet's development, explained the workflow, and what I've learned from writing it.</p><span class="aside-rule"></span><span class="aside-label">UPDATED</span><p>Nov 21, 2026</p></aside>
+            <article class="prose">
+            <p class="lead">It was March 2026 when I felt like I needed to write a program to challenge myself as a developer and also learn along the way. That's how I came up with the idea of a network monitoring program. I chose Python because it was the language I was most comfortable with at the time, and I started writing it without knowing much about network monitoring. In this article, I'm going to share what I've learned from writing Woninet!</p>
+
+            <h2>chore: initial commit</h2>
+            <p>
+                It started with a simple idea, a function-based script (not quite a program yet) whose only job was to send ICMP packets and retrieve responses. No web dashboard, and no detailed logging!<br />
+                It took me a while to realize that this script wouldn't get very far. To make it worthwhile, it needed to be maintainable. That's when I rewrote it using classes and made it modular, to ensure that each component had its own responsibilities.<br />
+                It started with the <code>NetworkMonitorCore</code> class. If we take a look at its docstring, we'll see:
+
+                <blockquote><p>
+                    Central controller coordinating database initialization, telemetry
+                    collection, persistence, and heuristic alert processing.
+                </p></blockquote>
+
+                Its job is to manage different components, receive ping results form <code>collectors</code>, pass them to the <code>AlertEngine</code> (which checks whether a metric, such as latency, has crossed its threshold based on an <code>AlertRule</code>), and store the results in the database.
+                Then the THREADING ISSUE arose. before getting into that, let's talk about the other user interface.
+            </p>
+
+            <h2>feat(server): implement web dashboard</h2>
+            <p>
+                There was an <code>if...else</code> condition to check whether the CLI flag was being used. If not, the server would use <code>monitor.start()</code> and <code>monitor.stop()</code> to manage the core's lifecycle.<br />
+                Things were starting to look good. I started improving the scanning logic, added ARP scanning to retrieve device MAC addresses, added support for both <code>SQLite</code>, and <code>PostgreSQL</code>, and added the <code>pyproject.toml</code> file to make building and distributing the package easier.<br />
+                I also implemented various modular page routes, such as <code>/</code>, <code>/alerts</code>, <code>/settings</code>, along with API routes, such as <code>/api/devices</code>, <code>/api/alerts</code>, <code>/api/settings</code>.<br />
+                However, The problem was that any broken configuration or failed component could force the server to shutdown, and it was not acceptable. That's where I came up with the idea of using another architecture to resolve this issue.
+            </p>
+
+            <h2>fix(core): implement MonitorManager to manage the monitoring lifecycle</h2>
+            <p>
+                I believe in DRY (Don't repeat yourself) and try to avoid duplicated code. But sometimes we need to fix an issue to make our application work properly and improve the implementation later.<br />
+                I implemented the <code>MonitorManager</code> class to manage the core's <code>start()</code> and <code>stop()</code> methods, and handle related variables. To ensure that it's not an exact copy of <code>NetworkMonitorCore</code>, I also added a <code>state</code> variable to keep track of the core's condition (e.g. <code>healthy</code>, or <code>degraded</code>).<br />
+                This way I could check the running state to handle the server's life span, while using health state to control scan cycles and error handling.<br />
+            </p>
+
+            <h2>refactor(logging): implement DiagnosticManager to collect issues</h2>
+            <p>
+                Simple text-based logging was not enough. The architecture was growing from a simple script into a more complex system. I needed something more robust and precise.<br />
+                That's when I created the <code>DiagnosticManager</code> to preserve, collect and display issues. Now, individual component failures wouldn't necessarily cause the application to shut down.<br />
+                I also added <code>/health</code>, <code>/api/health</code> to display issues and the health state of different components, such as the monitor core, database, configuration, and utilities.<br />
+                Now that we have a diagnostic manager and a health UI, what happens when a user resolves an issue? Does the application need to be restarted manually? I know, it's painful!<br />
+                So I added another API endpoint, <code>/api/health/restart</code>, which calls the <code>monitor_manager.restart()</code> method. The restart operation runs using a <code>threading.RLock()</code> to  ensure that only one operation can manage the monitor at a time. It also includes the <code>_restarting</code> flag, which makes <code>is_alive()</code> return <code>True</code> during an intentional restart. This prevents the server's watchdog from mistaking the temporary shutdown of <code>NetworkMonitoringCore</code> for an unexpected failure and shutting down the application. This way, the server can continue running while the monitoring core is restarted.<br />
+            </p>
+
+            <h2>docs: document the ending</h2>
+            <p>
+                Looking back, Woninet taught me that writing software is not just about making things work. It's also about making them maintainable, handling unexpected failures, and designing components that can work independently. There are still many things I want to improve, but I'm glad I started this project and learned along the way.<br />
+                Woninet is now available on PyPI as a Python library, and also supports docker. There's still plenty of room for improvements.<br />
+                Thanks for reading.
+            </p>
+
+            <h2>References</h2>
+            <ol>
+                <li><a href="https://github.com/woninet/woninet" rel="noopener noreferrer">GitHub</a> — Woninet's source code on GitHub.</li>
+                <li><a href="https://medium.com/@teymuri_dev/what-ive-learned-from-writing-woninet-a-local-network-monitoring-tool-b1ef1c058d31" rel="noopener noreferrer">Medium</a> — Read this post on Medium.</li>
+                <li><a>My blog</a> — You are here.</li>
+            </ol>
+
+            </article>
+        </div>
+    </main>
+
+    <footer class="footer"><span>Alireza Teymuri</span><a href="../../index.html">Back to portfolio ↑</a></footer>
+</body>
+</html>
