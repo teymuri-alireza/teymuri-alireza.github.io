@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0d1117">
+    <title>Article | Alireza Teymuri</title>
+    <link rel="stylesheet" href="../blog.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="icon" href="../../img/icons8-curly-brackets-16.png" type="image/png">
+</head>
+<body>
+    <a class="skip-link" href="#article">Skip to article</a>
+    <header class="site-header">
+        <nav class="nav" aria-label="Main navigation">
+            <a class="brand" href="../../index.html">Alireza <span>T</span>eymuri</span></a>
+            <div class="nav-links"><a href="../../index.html">Portfolio</a><a class="active" href="../index.html">Blog</a><a href="https://github.com/teymuri-alireza" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div>
+        </nav>
+    </header>
+
+    <main id="article" class="article-wrap">
+        <a class="back-link" href="../index.html">← All posts</a>
+        <header class="article-header">
+            <div class="post-topline"><time datetime="2026-11-29">NOV 29, 2026</time><span class="tag">Writeup</span><span class="reading-time">4 min read</span></div>
+            <h1>An Interesting Blind SQL Injection Challenge I Encountered</h1>
+        </header>
+
+        <div class="article-layout">
+            <aside class="article-aside" aria-label="Article information"><span class="aside-label">IN THIS POST</span><p>I share my experience solving an Interesting Blind SQL Injection challenge.</p><span class="aside-rule"></span><span class="aside-label">UPDATED</span><p>Nov 29, 2026</p></aside>
+            <article class="prose">
+            <p class="lead">A few days ago, I completed a cybersecurity course, and one of its SQL injection challenges caught my attention. Today, I'd like to share my experience solving it and explain what made it interesting.</p>
+
+            <h2>SELECT [definition] FROM [SQL injection];</h2>
+            <p>
+                So, what is SQL injection? This article from PortSwigger explains it well:
+
+                <p><blockquote>SQL injection (SQLi) is a web security vulnerability that allows an attacker to interfere with the queries that an application makes to its database. This can allow an attacker to view data that they are not normally able to retrieve. This might include data that belongs to other users, or any other data that the application can access. In many cases, an attacker can modify or delete this data, causing persistent changes to the application's content or behavior.</blockquote></p>
+
+                The article above explains SQL injection in detail and provides some examples, so I won't go into further detail here. Let's jump into the challenge.
+            </p>
+
+            <h2>SELECT passwords FROM users WHERE username='Admin';</h2>
+            <p>
+                This challenge involved Blind SQL Injection. After logging into the vulnerable website, the application sets a cookie for user and sends it with each request. The server then uses this cookie when interacting with the database.<br />
+
+                Here's an example of an HTTP GET request sent to the server:
+                
+                <p><blockquote>
+                    GET /users/profile/ HTTP/1.1<br />
+                    Host: vulnerable-lab.example.com<br />
+                    Cookie: cookie=&#60;session-cookie&#62;&#59; access-cookie: eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiIsImtpZCI6Ijc3YTNkZTQ0ODNmYWMzMDkxOGQyNGFjMTY5NjJhMDEyIn0.eyJtZXNzYWdlIjoiSGkhIFRoaXMgSldUIGlzIGZha2UgYW5kIHdhcyBnZW5lcmF0ZWQgdXNpbmcgaHR0cHM6Ly93d3cuc2NvdHRicmFkeS5pby90b29scy9qd3QuIElmIHlvdSdyZSByZWFkaW5nIHRoaXMsIHlvdSdyZSBhIGN1cmlvdXMgaGFja2VyIDopLiBUaGlzIHRva2VuIGlzIHBhcnQgb2YgbXkgU1FMIGluamVjdGlvbiBibG9nIHBvc3QuIEZlZWwgZnJlZSB0byBjaGVjayBpdCBvdXQ6IGh0dHBzOi8vdGV5bXVyaS1hbGlyZXphLmdpdGh1Yi5pby9ibG9nL2luZGV4Lmh0bWwifQ.MX3Gzd5g5BZSsHqKEfVAVq5_XSBd2Wj_Fp08C0-mT_8ylk11lyf_lViZZJoyz_8UdV2YmEt3EIVu8-XYEUiIDg;<br />
+                    Cache-Control: max-age=0<br />
+                    Upgrade-Insecure-Requests: 1<br />
+                    User-Agent: Mozilla/5.0<br />
+                </blockquote></p>
+            
+                The server then checks if the <code>cookie</code> parameter exists. If it does, the application displays a welcome notification to the user (e.g., <code>welcome, user.</code>).<br />
+                The challenge also provided some information: the credentials required to log in, the database engine (SQLite), and what we supposed to retrieve.<br />
+                We had already obtained the admin's username from the previous challenge: <code>IamAdmin</code>. Now, we needed to find the admin's password from the <code>passwords</code> column. The goal is to log in as the administrator to complete the challenge.<br />
+                I wanted to make sure the cookie was our entry point, so I modified it slightly using Burp Suite's Repeater tab:<br />
+
+                <p><blockquote>
+                    Cookie: cookie=&#60;session-cookie&#62;&#59;' --<br />
+                    Cookie: cookie=&#60;session-cookie&#62;&#59;' AND '0'='1 --<br />
+                </blockquote></p>
+
+                The first payload worked as expected. With the second payload, the welcome notification disappeared because the <code>AND</code> condition made the SQL query evaluate to false.<br />
+
+                Then, I created a list containing all lowercase and uppercase English letters, along with the digits from 0 to 9. Then, I tried the following payload:<br />
+
+                <p><blockquote>
+                    Cookie: cookie=&#60;session-cookie&#62;&#59;' AND (SELECT substr(passwords,1,1) FROM users WHERE username='IamAdmin')='a --
+                </blockquote></p>
+
+                I used <code>a</code> as the candidate character and started testing the entire list. Surprisingly, none of the 62 characters matched!<br />
+
+                I then tried comparing characters using binary search instead of checking for an exact match:<br />
+
+                <p><blockquote>
+                    Cookie: cookie=&#60;session-cookie&#62;&#59;' AND (SELECT substr(passwords,1,1) FROM users WHERE username='IamAdmin')>'m --
+                </blockquote></p>
+
+                I started by comparing the character against <code>m</code>. With each successful comparison, I could see the welcome notification.<br />
+
+                Eventually, I reached a point where <code>&#60;'b</code> was true, <code>&#60;'a</code> was false, and <code>&#62;'Z</code> was true. Yet, <code>&#61;'a</code> returned false!<br />
+
+                I was getting closer to identifying the first character of the administrator's password, but something was wrong with my approach.<br />
+
+                This time, I changed my payload to compare numeric values instead of raw characters:<br />
+
+                <p><blockquote>
+                    Cookie: cookie=&#60;session-cookie&#62;&#59;' AND (SELECT unicode(substr(passwords,1,1)) FROM users WHERE username='IamAdmin')>97 --
+                </blockquote></p>
+
+                Here were the results:
+
+                <li><code>&#60;98</code> was true.</li>
+                <li><code>&#60;97</code> was false.</li>
+                <li><code>&#62;96</code> was true.</li>
+
+                Therefore, the character's Unicode value was 97. I could also confirm this by testing <code>&#61;97</code>, which displayed the welcome notification. According to the ASCII table, the ASCII code 97 is represented by the character <code>a</code> !<br />
+
+                So why did comparing the character directly against <code>'a</code> return false? I continued retrieving the remaining characters of the password using the same approach:<br />
+
+                <p><blockquote>
+                    Cookie: cookie=&#60;session-cookie&#62;&#59;' AND (SELECT unicode(substr(passwords,2,1)) FROM users WHERE username='IamAdmin')>97 --<br />
+                    Cookie: cookie=&#60;session-cookie&#62;&#59;' AND (SELECT unicode(substr(passwords,3,1)) FROM users WHERE username='IamAdmin')>97 --<br />
+                    Cookie: cookie=&#60;session-cookie&#62;&#59;' AND (SELECT unicode(substr(passwords,4,1)) FROM users WHERE username='IamAdmin')>97 --<br />
+                </blockquote></p>
+
+                Eventually, I recovered the password and successfully completed the challenge. But I wasn't satisfied. The challenge itself was no longer the interesting part. I had to understand why comparing raw characters didn't worked.<br />
+                It took me a few minutes to realize that the problem was related to how the injected string comparison interacted with the SQL query. I didn't have access to the original query, but further testing revealed that the quoting context was responsible: the comparison behaved differently depending on whether the string literal had the expected closing single quote. So the payload with <code>&#61;'a</code> would return false, while <code>&#61;'a'</code> displayed the notification!<br />
+                Why did the <code>unicode()</code> function work, then?<br />
+                Because instead of comparing string literals, I was comparing numeric values (e.g., <code>97</code> ). This avoided the string quoting issue entirely.<br />
+            </p>
+
+            <h2>Conclusion</h2>
+
+            This challenge taught me not to rely on my assumptions when solving CTF challenges. Not every SQL injection payload needs to follow the same pattern, and there isn't always just one approach to solving a challenge.<br />
+
+            Thanks for reading.
+
+            <h2>References</h2>
+            <ol>
+                <li><a href="https://github.com/teymuri-alireza" rel="noopener noreferrer">GitHub</a> — My GitHub account.</li>
+                <li><a href="https://portswigger.net/web-security/sql-injection" rel="noopener noreferrer">PortSwigger</a> — SQL Injection definition.</li>
+                <li><a href="https://www.sqlite.org/lang_corefunc.html" rel="noopener noreferrer">SQLite</a> — SQL Core Functions (<code>substr()</code> and <code>unicode()</code>).</li>
+                <li><a href="https://www.geeksforgeeks.org/dsa/binary-search/" rel="noopener noreferrer">GeeksforGeeks</a> — Binary search explanation.</li>
+            </ol>
+
+            </article>
+        </div>
+    </main>
+
+    <footer class="footer"><span>Alireza Teymuri</span><a href="../../index.html">Back to portfolio ↑</a></footer>
+</body>
+</html>
